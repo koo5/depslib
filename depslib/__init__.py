@@ -11,11 +11,13 @@ bumped on purpose) and keeps a short scripts/deps.py with its own lockfiles, loc
 commands:
 
     sys.path.insert(0, str(Path(__file__).resolve().parent / "depslib"))
-    from depslib import Project, main, osv, uvpip
-    project = Project(root=Path(__file__).resolve().parent.parent)
-    main(project, __doc__.split("\\n\\n")[0], [osv.Audit([...]), osv.Images(), uvpip.RequirementsLocks({...})])
+    from depslib import Cooloff, osv, script, uvpip
+    script(__file__, __doc__, [osv.Audit(extra=[...]), osv.Images(), Cooloff(), uvpip.RequirementsLocks({...})])
+
+`audit` scans every other command's lockfiles() plus its `extra`; `cooloff` prints every
+other command's cooloff_status().
 """
 
-from .core import Command, Project, cutoff, main, need, now
+from .core import Command, Cooloff, Project, cutoff, main, need, now, script
 
-__all__ = ["Command", "Project", "cutoff", "main", "need", "now"]
+__all__ = ["Command", "Cooloff", "Project", "cutoff", "main", "need", "now", "script"]

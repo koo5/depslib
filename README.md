@@ -10,8 +10,32 @@ The shared part of each project's `scripts/deps.py`. Standard library only (Pyth
 
 **Use:** a project adds this repo as a git submodule at `scripts/depslib`, pinned by its
 gitlink and bumped on purpose. It keeps a short `scripts/deps.py` that declares what it has
-(its lockfiles, its locks, its own commands) and calls `depslib.main()`.
-`accounts-assessor`'s `scripts/deps.py` is an example.
+and ends with `depslib.script(__file__, __doc__, [commands])`. `audit` scans every other
+command's lockfiles plus the `extra` ones it's given; `cooloff` prints every other
+command's status. `accounts-assessor`'s `scripts/deps.py` is an example.
+
+**How each toolchain is aged:**
+- **uv project** (`uvproject`): `exclude-newer` is a fixed date in `pyproject.toml`. It must
+  be there, not only on the CLI: uv stamps it into `uv.lock`, and a later plain
+  `uv lock`/`uv sync`/`uv add` with a different value throws the whole lockfile away and
+  re-resolves from scratch. So a refresh means "advance the date, then upgrade".
+- **requirements.txt** (`uvpip`): a requirements.txt can't store the cooloff, so
+  `--exclude-newer <cutoff>` is passed on every run. It overrides any `UV_EXCLUDE_NEWER`, so
+  the result doesn't depend on who runs it. The existing pins are the preferences: `X==1.2`
+  moves X, and only what X's new version requires.
+- **bun** (`bun`): `minimumReleaseAge` in `bunfig.toml` is relative, so there's nothing to
+  advance. `bun update <name>` has two traps, which are guarded against: a name that is NOT a
+  direct dependency gets ADDED to package.json, and a direct dependency's range gets
+  rewritten to the resolved version.
+- **cargo** (`cargo`): no cooloff at all. One `cargo update -p X --precise Y` per crate
+  (cargo rejects several `--precise` in one call), printing the crates.io publish date so
+  the age can be checked by eye.
+
+**osv-scanner** is the snap build. Its recursive walk dies on `$HOME` dotfiles, so lockfiles
+are always passed explicitly. It also can't see the docker CLI, so images are `docker save`d
+to a tarball under `$HOME` (not `/tmp`, which a snap sees as its own private one) and
+scanned with `--archive`; reports are written by depslib, since the snap can't write outside
+`$HOME` either.
 
 | module | commands |
 |---|---|

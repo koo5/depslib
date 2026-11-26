@@ -49,6 +49,45 @@ class TestCore(unittest.TestCase):
 		self.assertEqual(seen, {"days": 30, "dry": True})
 
 
+class TestAggregation(unittest.TestCase):
+	class Fake(Command):
+		def __init__(self, name, lockfiles, status):
+			super().__init__(name, "help")
+			self._l, self._s = lockfiles, status
+
+		def lockfiles(self, project):
+			return self._l
+
+		def cooloff_status(self, project):
+			return self._s
+
+	def test_audit_gathers_command_lockfiles_then_extra_without_duplicates(self):
+		from depslib import osv
+		p = Project(".")
+		p.commands = [self.Fake("a", ["x/uv.lock"], None), self.Fake("b", ["y/bun.lock", "x/uv.lock"], None)]
+		audit = osv.Audit(extra=["z/requirements.txt", "y/bun.lock"])
+		self.assertEqual(audit.all_lockfiles(p), ["x/uv.lock", "y/bun.lock", "z/requirements.txt"])
+
+	def test_cooloff_aligns_window_statuses_and_notes(self):
+		from depslib import Cooloff
+		p = Project(".", cooloff_days=14)
+		p.commands = [self.Fake("backend", [], ("backend", "B")), self.Fake("quiet", [], None)]
+		with redirect_stdout(io.StringIO()) as out:
+			Cooloff(notes=[("npm, nuget", "N")])(p, None)
+		lines = out.getvalue().splitlines()
+		self.assertEqual([l.split(":", 1)[0] for l in lines], ["window", "backend", "npm, nuget"])
+		self.assertEqual({l.index(t) for l, t in zip(lines, ["14 days", "B", "N"])}, {len("npm, nuget:") + 1})
+
+	def test_script_root_is_above_the_scripts_dir(self):
+		seen = {}
+		cmd = Command("x", "help", lambda project, args: seen.update(root=project.root, script=project.script))
+		with tempfile.TemporaryDirectory() as d:
+			(Path(d) / "scripts").mkdir()
+			from depslib import script
+			script(str(Path(d) / "scripts" / "deps.py"), "desc\n\nmore", [cmd], argv=["x"])
+			self.assertEqual(seen, {"root": Path(d).resolve(), "script": "scripts/deps.py"})
+
+
 class TestUvpip(unittest.TestCase):
 	def test_normalize(self):
 		self.assertEqual(uvpip.normalize("Typing_Extensions"), "typing-extensions")

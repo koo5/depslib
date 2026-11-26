@@ -18,15 +18,23 @@ from .core import Command, need
 
 
 class Audit(Command):
-	"""osv-scanner over every lockfile in `lockfiles` (paths relative to the root) that exists.
+	"""osv-scanner over every lockfile that exists: those the other commands maintain (their
+	lockfiles()), then `extra` (paths relative to the root) for lockfiles no command maintains.
 
 	`config`: an osv-scanner.toml (relative to the root) of accepted/deferred findings, each
 	with an ignoreUntil date so they resurface by themselves. It's passed when it exists;
 	--all-vulns leaves it out and shows them too."""
 
-	def __init__(self, lockfiles, name="audit", help="osv-scanner over every lockfile present", config=None):
+	def __init__(self, extra=(), name="audit", help="osv-scanner over every lockfile present", config=None):
 		super().__init__(name, help)
-		self.lockfiles, self.config = list(lockfiles), config
+		self.extra, self.config = list(extra), config
+
+	def all_lockfiles(self, project):
+		seen = []
+		for path in [lf for c in project.commands for lf in c.lockfiles(project)] + self.extra:
+			if path not in seen:
+				seen.append(path)
+		return seen
 
 	def add_arguments(self, p):
 		p.add_argument("--json", action="store_true")
@@ -39,7 +47,7 @@ class Audit(Command):
 		cmd = ["osv-scanner", "scan", "source"]
 		if self.config and (project.root / self.config).exists() and not args.all_vulns:
 			cmd += ["--config", self.config]
-		for path in self.lockfiles:
+		for path in self.all_lockfiles(project):
 			if (project.root / path).exists():
 				cmd += ["-L", path]
 		if args.json:

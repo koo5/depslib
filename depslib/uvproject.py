@@ -38,6 +38,15 @@ class UvProject(Command):
 		super().__init__(name, help)
 		self.project_dir, self.example = project_dir, example
 
+	def lockfiles(self, project):
+		return [f"{self.project_dir}/uv.lock"]
+
+	def cooloff_status(self, project):
+		pyproject = project.root / self.project_dir / "pyproject.toml"
+		value = current_exclude_newer(pyproject) if pyproject.exists() else None
+		return (self.name, f"exclude-newer = {value} in {self.project_dir}/pyproject.toml" if value
+		        else f"no exclude-newer in {self.project_dir}/pyproject.toml")
+
 	def add_arguments(self, p):
 		p.add_argument("packages", nargs="*", help=f"uv --upgrade-package specs, e.g. {self.example.split()[0]}")
 		p.add_argument("--all", action="store_true", help="uv lock --upgrade (everything, still aged)")

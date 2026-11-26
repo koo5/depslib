@@ -32,6 +32,12 @@ class CargoPrecise(Command):
 		super().__init__(name, help)
 		self.crate_dir, self.user_agent = crate_dir, user_agent
 
+	def lockfiles(self, project):
+		return [f"{self.crate_dir}/Cargo.lock"]
+
+	def cooloff_status(self, project):
+		return (self.name, f"no cooloff support; check crates.io dates by hand (deps.py {self.name} prints them)")
+
 	def add_arguments(self, p):
 		p.add_argument("specs", nargs="*", help="crate==version, or crate@oldver==version for multi-version crates")
 

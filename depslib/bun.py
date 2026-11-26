@@ -6,6 +6,7 @@ rewritten to the resolved version.
 """
 
 import json
+import re
 import sys
 
 from .core import Command
@@ -17,6 +18,15 @@ class BunUpdate(Command):
 	def __init__(self, package_dir, name="frontend", help="bun update within ranges; declared ranges restored afterwards"):
 		super().__init__(name, help)
 		self.package_dir = package_dir
+
+	def lockfiles(self, project):
+		return [f"{self.package_dir}/bun.lock"]
+
+	def cooloff_status(self, project):
+		bunfig = project.root / self.package_dir / "bunfig.toml"
+		m = re.search(r"minimumReleaseAge\s*=\s*(\d+)", bunfig.read_text()) if bunfig.exists() else None
+		return (self.name, f"minimumReleaseAge = {m.group(1)} ({int(m.group(1)) // 86400} days) in {self.package_dir}/bunfig.toml"
+		        if m else f"NO minimumReleaseAge in {self.package_dir}/bunfig.toml: bun resolves without a cooloff")
 
 	def add_arguments(self, p):
 		p.add_argument("packages", nargs="*", help="direct dependencies only; empty = all")

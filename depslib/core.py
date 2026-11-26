@@ -27,6 +27,7 @@ class Project:
 		self.cooloff_days = cooloff_days
 		self.dry_run = False  # set by main() from -n/--dry-run
 		self.days = cooloff_days  # set by main() from --days
+		self.commands = []  # set by main(): audit and cooloff ask the others
 
 	def run(self, cmd, cwd=None, check=True, stdout_to=None):
 		"""Run cmd in cwd (default: root), echoing it to stderr; under --dry-run, only echo.
@@ -78,6 +79,30 @@ class Command:
 	def __call__(self, project, args):
 		return self._fn(project, args)
 
+	def lockfiles(self, project):
+		"""The lockfiles this command maintains (paths relative to the root), for `audit`."""
+		return []
+
+	def cooloff_status(self, project):
+		"""(label, how this command's toolchain is aged right now), for `cooloff`; None: nothing to say."""
+		return None
+
+
+class Cooloff(Command):
+	"""The window, then each other command's cooloff_status(), then `notes` (label, text)."""
+
+	def __init__(self, notes=(), name="cooloff", help="show the cooloff window vs. today"):
+		super().__init__(name, help)
+		self.notes = list(notes)
+
+	def __call__(self, project, args):
+		rows = [("window", f"{project.days} days -> cutoff {cutoff(project.days)}")]
+		rows += [s for c in project.commands if (s := c.cooloff_status(project))]
+		rows += self.notes
+		width = max(len(label) for label, _ in rows) + 2
+		for label, text in rows:
+			print(f"{label + ':':{width}}{text}")
+
 
 def main(project, description, commands, argv=None):
 	ap = argparse.ArgumentParser(description=description)
@@ -85,6 +110,7 @@ def main(project, description, commands, argv=None):
 	                help=f"cooloff window (default {project.cooloff_days})")
 	ap.add_argument("-n", "--dry-run", action="store_true", help="print commands, change nothing")
 	sub = ap.add_subparsers(dest="cmd", required=True)
+	project.commands = list(commands)
 	for c in commands:
 		p = sub.add_parser(c.name, help=c.help)
 		c.add_arguments(p)
@@ -92,3 +118,13 @@ def main(project, description, commands, argv=None):
 	args = ap.parse_args(argv)
 	project.days, project.dry_run = args.days, args.dry_run
 	args.fn(project, args)
+
+
+def script(file, doc, commands, cooloff_days=14, argv=None):
+	"""The whole of a project's scripts/deps.py after its declarations:
+	`script(__file__, __doc__, [...commands])`. The root is the directory above the script's,
+	the description is the docstring's first paragraph."""
+	path = Path(file).resolve()
+	root = path.parent.parent
+	project = Project(root, script=str(path.relative_to(root)), cooloff_days=cooloff_days)
+	main(project, doc.split("\n\n")[0], commands, argv=argv)

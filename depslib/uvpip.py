@@ -8,6 +8,7 @@ existing pins are the preferences: `X==1.2` moves X (and only what X's new versi
 requires), and leaves the rest.
 """
 
+import os
 import re
 import sys
 
@@ -47,6 +48,14 @@ class RequirementsLocks(Command):
 	             example="urllib3==2.6.3 h2"):
 		super().__init__(name, help)
 		self.locks, self.example = dict(locks), example
+
+	def lockfiles(self, project):
+		return [f"{d}/requirements.txt" for d in self.locks]
+
+	def cooloff_status(self, project):
+		env = os.environ.get("UV_EXCLUDE_NEWER")
+		return (self.name, f"--exclude-newer {cutoff(project.days)} passed on every run"
+		        + (f" (UV_EXCLUDE_NEWER={env} in the environment is overridden)" if env else ""))
 
 	def add_arguments(self, p):
 		p.add_argument("packages", nargs="*", help=f"uv --upgrade-package specs, e.g. {self.example.split()[0]}")
