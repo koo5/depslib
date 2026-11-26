@@ -1,0 +1,56 @@
+"""Unit tests (stdlib unittest): python3 -m unittest discover -s tests (from the repo root)."""
+
+import io
+import re
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stderr
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from depslib import Command, Project, cutoff, main, now  # noqa: E402
+from depslib import uvpip  # noqa: E402
+
+
+class TestCore(unittest.TestCase):
+	def test_cutoff_and_now_formats(self):
+		self.assertRegex(cutoff(14), r"^\d{4}-\d\d-\d\dT00:00:00Z$")
+		self.assertRegex(now(), r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+
+	def test_dry_run_echoes_and_runs_nothing(self):
+		with tempfile.TemporaryDirectory() as d:
+			p = Project(d)
+			p.dry_run = True
+			err = io.StringIO()
+			with redirect_stderr(err):
+				rc = p.run(["false"], cwd=Path(d) / ".")
+			self.assertEqual(rc, 0)
+			self.assertEqual(err.getvalue(), "$ (cd . && false)\n")
+
+	def test_main_sets_days_and_dry_run(self):
+		seen = {}
+		cmd = Command("x", "help", lambda project, args: seen.update(days=project.days, dry=project.dry_run))
+		main(Project(".", cooloff_days=14), "d", [cmd], argv=["-n", "--days", "30", "x"])
+		self.assertEqual(seen, {"days": 30, "dry": True})
+
+
+class TestUvpip(unittest.TestCase):
+	def test_normalize(self):
+		self.assertEqual(uvpip.normalize("Typing_Extensions"), "typing-extensions")
+		self.assertEqual(uvpip.normalize("zope.interface"), "zope-interface")
+
+	def test_pinned_names_skips_hashes_comments_and_options(self):
+		with tempfile.TemporaryDirectory() as d:
+			f = Path(d) / "requirements.txt"
+			f.write_text("# header\n--index-url x\nanyio==4.14.2 \\\n    --hash=sha256:00\n"
+			             "    # via httpx\nTyping_Extensions==4.15.0 \\\n    --hash=sha256:11\n\n")
+			self.assertEqual(uvpip.pinned_names(f), {"anyio", "typing-extensions"})
+
+	def test_name_re(self):
+		self.assertEqual(uvpip.NAME_RE.match("urllib3==2.6.3").group(0), "urllib3")
+		self.assertIsNone(uvpip.NAME_RE.match("!!!"))
+
+
+if __name__ == "__main__":
+	unittest.main()
