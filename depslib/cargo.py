@@ -48,6 +48,7 @@ class CargoPrecise(Command):
 		n = self.name
 		if not args.specs:
 			sys.exit(f"{n}: give crate specs: tauri==2.11.1 rand@0.8.5==0.8.6 ...")
+		project.need("cargo")
 		limit = dt.datetime.now(dt.timezone.utc).date() - dt.timedelta(days=project.days)
 		for spec in args.specs:
 			if "==" not in spec:
@@ -57,5 +58,8 @@ class CargoPrecise(Command):
 			if published:
 				age = "YOUNGER than the cooloff window" if dt.date.fromisoformat(published) > limit else "ok"
 				print(f"{pkg} {version}: published {published} ({age})")
+			else:
+				# not "ok": the age is unknown, so check it on crates.io before relying on it
+				print(f"{pkg} {version}: publish date unknown (crates.io lookup failed, or no such version)")
 			project.run(["cargo", "update", "-p", pkg, "--precise", version], cwd=project.root / self.crate_dir)
 		project.run(["git", "diff", "--stat", "--", f"{self.crate_dir}/Cargo.lock"], check=False)

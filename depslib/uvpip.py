@@ -12,7 +12,7 @@ import os
 import re
 import sys
 
-from .core import Command, cutoff, need, now
+from .core import Command, cutoff, now
 
 # PEP 508 distribution name at the start of a requirement / --upgrade-package spec.
 NAME_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?")
@@ -80,7 +80,7 @@ class RequirementsLocks(Command):
 		n = self.name
 		if not args.packages and not args.all:
 			sys.exit(f"{n}: give package specs ({self.example} ...) or --all")
-		need("uv")
+		project.need("uv")
 		unknown = [d for d in args.lock if d not in self.locks]
 		if unknown:
 			sys.exit(f"{n}: not a known lock dir: {' '.join(unknown)} (known: {' '.join(self.locks)})")

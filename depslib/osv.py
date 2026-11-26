@@ -14,7 +14,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from .core import Command, need
+from .core import Command
 
 
 class Audit(Command):
@@ -47,7 +47,7 @@ class Audit(Command):
 			               help=f"skip {self.config}, show the accepted/deferred findings too")
 
 	def __call__(self, project, args):
-		need("osv-scanner")
+		project.need("osv-scanner")
 		cmd = ["osv-scanner", "scan", "source"]
 		if self.config and (project.root / self.config).exists() and not args.all_vulns:
 			cmd += ["--config", self.config]
@@ -91,7 +91,7 @@ class Images(Command):
 	             example_image="caddy:2-alpine", examples=None):
 		super().__init__(name, help, examples=examples)
 		self.label, self.images_help, self.none_running = label, images_help, none_running
-		self.output_dir_alias = output_dir_alias  # also accept --output-dir (hillview upstream's name)
+		self.output_dir_alias = output_dir_alias  # also accept --output-dir, for projects used to that name
 		if examples is None:
 			self.examples = [
 				("", f"osv-scanner over {running}"),
@@ -106,7 +106,7 @@ class Images(Command):
 		               metavar="DIR", help="write one osv-scanner JSON report per image into DIR")
 
 	def __call__(self, project, args):
-		need("osv-scanner")
+		project.need("osv-scanner")
 		images = {i: i for i in args.images} or running_images(self.label, self.none_running)
 		# progress goes to stderr, like run()'s commands: stdout is the scanner's report
 		print("images: " + " ".join(sorted(images.values())), file=sys.stderr)
@@ -114,7 +114,7 @@ class Images(Command):
 			Path(args.json_dir).mkdir(parents=True, exist_ok=True)
 		worst = 0
 		# under $HOME: the strictly confined snap sees neither /tmp (its own private one) nor
-		# other host dirs (tried 2026-11-16 with /temp: "no such file or directory")
+		# other host directories outside $HOME ("no such file or directory")
 		work = Path(tempfile.mkdtemp(prefix="osv-images-", dir=Path.home()))
 		try:
 			for image, ref in sorted(images.items(), key=lambda kv: kv[1]):

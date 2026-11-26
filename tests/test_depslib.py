@@ -42,6 +42,29 @@ class TestCore(unittest.TestCase):
 			self.assertEqual(err.getvalue(), f"$ (cd . && echo hi) > {target}\n" * 2)
 			self.assertEqual(target.read_text(), "hi\n")
 
+	def test_need_is_skipped_under_dry_run(self):
+		p = Project(".")
+		p.dry_run = True
+		p.need("no-such-tool-xyz")  # no exit
+		p.dry_run = False
+		with self.assertRaises(SystemExit):
+			p.need("no-such-tool-xyz")
+
+	def test_cargo_says_when_the_publish_date_is_unknown(self):
+		from depslib import cargo
+		saved = cargo.crate_published
+		cargo.crate_published = lambda *a: None
+		try:
+			with tempfile.TemporaryDirectory() as d:
+				p = Project(d)
+				p.dry_run = True
+				args = type("A", (), {"specs": ["tauri==2.11.1"]})()
+				with redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()):
+					cargo.CargoPrecise(".", user_agent="test")(p, args)
+			self.assertIn("tauri 2.11.1: publish date unknown", out.getvalue())
+		finally:
+			cargo.crate_published = saved
+
 	def test_main_sets_days_and_dry_run(self):
 		seen = {}
 		cmd = Command("x", "help", lambda project, args: seen.update(days=project.days, dry=project.dry_run))

@@ -1,20 +1,67 @@
 # depslib
 audit and manage third-party dependencies
 
-The shared part of each project's `scripts/deps.py`. Standard library only (Python 3.10+).
+A small library for a project's `scripts/deps.py`: one command-line tool that audits every
+lockfile and Docker image with osv-scanner, and refreshes dependencies without ever taking a
+version younger than a cooloff window. Standard library only (Python 3.10+).
 
 **Policy:**
 - **Cooloff:** never resolve a version published in the last N days (default 14).
 - **Minimal fix:** for CVE work, move only the vulnerable packages, to the reported fix
   version, not everything to latest.
 
-**Use:** a project adds this repo as a git submodule at `scripts/depslib`, pinned by its
-gitlink and bumped on purpose. It keeps a short `scripts/deps.py` that declares what it has
-and ends with `depslib.script(__file__, __doc__, [commands])`. `audit` scans every other
-command's lockfiles plus the `extra` ones it's given; `cooloff` prints every other
-command's status. `accounts-assessor`'s `scripts/deps.py` is an example.
+## Use
 
-**How each toolchain is aged:**
+Add this repo as a git submodule at `scripts/depslib`, pinned by its gitlink and bumped on
+purpose:
+
+```sh
+git submodule add https://github.com/koo5/depslib scripts/depslib
+```
+
+Then write a short `scripts/deps.py` that declares what the project has:
+
+```python
+#!/usr/bin/env python3
+"""Dependency audit + cooloff-aware refresh for every lockfile in the repo.
+
+Usage: `scripts/deps.py --help` lists the commands with examples.
+"""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "depslib"))
+from depslib import Cooloff, bun, osv, script, uvproject  # noqa: E402
+
+if __name__ == "__main__":
+	script(__file__, __doc__, [
+		osv.Audit(extra=["docs/requirements.txt"]),   # lockfiles no command below maintains
+		osv.Images(),                                  # every image running on this host
+		Cooloff(),
+		uvproject.UvProject("backend"),               # backend/pyproject.toml + uv.lock
+		bun.BunUpdate("web", name="web", example_dep="svelte"),
+	])
+```
+
+`audit` scans every other command's lockfiles plus the `extra` ones. `cooloff` prints the
+window and every other command's status. `--help` lists every command with examples, and
+`-n` prints the commands that would run, without running them.
+
+**Tools each module runs** (checked when a command runs, not under `-n`):
+
+| module | commands | needs |
+|---|---|---|
+| `depslib.core` | `Project` (root, `run()` with `--dry-run`), `main()`, `script()`, `Command`, `Cooloff`, `need`, `cutoff`, `now` | — |
+| `depslib.osv` | `Audit` (osv-scanner over lockfiles; optional `osv-scanner.toml` accept-list with `--all-vulns`), `Images` (over docker images, by image id; `--json-dir`, optionally also as `--output-dir`) | `osv-scanner`; `docker` for `Images` |
+| `depslib.uvpip` | `RequirementsLocks`: hash-pinned `requirements.txt` locks via `uv pip compile` | `uv` |
+| `depslib.uvproject` | `UvProject`: a uv project, advancing `exclude-newer` in `pyproject.toml`, then `uv lock` | `uv`, `git` |
+| `depslib.bun` | `BunUpdate`: `bun update` within ranges, refusing non-direct names, restoring the declared ranges | `bun`, `git` |
+| `depslib.cargo` | `CargoPrecise`: `cargo update -p X --precise Y`, one crate per call, with crates.io publish dates | `cargo`, `git`, network access to crates.io |
+
+(`git` only for the `git diff --stat` each refresh ends with.)
+
+## How each toolchain is aged
+
 - **uv project** (`uvproject`): `exclude-newer` is a fixed date in `pyproject.toml`. It must
   be there, not only on the CLI: uv stamps it into `uv.lock`, and a later plain
   `uv lock`/`uv sync`/`uv add` with a different value throws the whole lockfile away and
@@ -31,21 +78,18 @@ command's status. `accounts-assessor`'s `scripts/deps.py` is an example.
   (cargo rejects several `--precise` in one call), printing the crates.io publish date so
   the age can be checked by eye.
 
-**osv-scanner** is the snap build. Its recursive walk dies on `$HOME` dotfiles, so lockfiles
-are always passed explicitly. It also can't see the docker CLI, so images are `docker save`d
-to a tarball under `$HOME` (not `/tmp`, which a snap sees as its own private one) and
-scanned with `--archive`; reports are written by depslib, since the snap can't write outside
-`$HOME` either.
+**osv-scanner** is assumed to be the snap build. Its recursive walk dies on `$HOME`
+dotfiles, so lockfiles are always passed explicitly. It also can't see the docker CLI, so
+images are `docker save`d to a tarball under `$HOME` (not `/tmp`, which a snap sees as its
+own private one) and scanned with `--archive`. Reports are written by depslib, since the
+snap can't write outside `$HOME` either. A non-snap osv-scanner works the same way.
 
-| module | commands |
-|---|---|
-| `depslib.core` | `Project` (root, `run()` with `--dry-run`), `main()`, `Command`, `need`, `cutoff`, `now` |
-| `depslib.osv` | `Audit` (osv-scanner over lockfiles; optional `osv-scanner.toml` accept-list with `--all-vulns`), `Images` (over docker images, by image id; `--json-dir`, optionally also as `--output-dir`) |
-| `depslib.uvpip` | `RequirementsLocks`: hash-pinned `requirements.txt` locks via `uv pip compile` |
-| `depslib.uvproject` | `UvProject`: a uv project, advancing `exclude-newer` in `pyproject.toml`, then `uv lock` |
-| `depslib.bun` | `BunUpdate`: `bun update` within ranges, refusing non-direct names, restoring the declared ranges |
-| `depslib.cargo` | `CargoPrecise`: `cargo update -p X --precise Y`, one crate per call, with crates.io publish dates |
+## Tests
 
-**Tests:** `python3 -m unittest discover -s tests`. A project's migration is checked by
-running its `deps.py -n …` before and after over the same argument lists: the commands,
-messages and exit codes must be the same.
+`python3 -m unittest discover -s tests`. A project moving onto depslib (or onto a new
+version) can check itself by recording its `deps.py -n …` output over a fixed list of
+argument lists, before and after: the commands, messages and exit codes should be the same.
+
+## License
+
+AGPL-3.0, see `LICENSE`.

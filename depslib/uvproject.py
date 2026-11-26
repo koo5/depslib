@@ -65,6 +65,7 @@ class UvProject(Command):
 	def __call__(self, project, args):
 		if not args.packages and not args.all:
 			sys.exit(f"{self.name}: give package specs ({self.example} ...) or --all")
+		project.need("uv")
 		d = project.root / self.project_dir
 		set_exclude_newer(d / "pyproject.toml", cutoff(project.days), project.dry_run)
 		cmd = ["uv", "lock"]

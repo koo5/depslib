@@ -36,6 +36,7 @@ class BunUpdate(Command):
 		p.add_argument("packages", nargs="*", help="direct dependencies only; empty = all")
 
 	def __call__(self, project, args):
+		project.need("bun")
 		d = project.root / self.package_dir
 		pkg_json = d / "package.json"
 		before = pkg_json.read_bytes()

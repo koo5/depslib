@@ -46,6 +46,12 @@ class Project:
 		with open(stdout_to, "wb") as out:
 			return subprocess.run(cmd, cwd=cwd, check=check, stdin=subprocess.DEVNULL, stdout=out).returncode
 
+	def need(self, tool):
+		"""Exit with a message if `tool` isn't on PATH, rather than a traceback when it's run.
+		Not under --dry-run, which only prints the commands."""
+		if not self.dry_run:
+			need(tool)
+
 
 def need(tool):
 	if shutil.which(tool) is None:
