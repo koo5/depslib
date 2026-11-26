@@ -5,12 +5,12 @@ import re
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from depslib import Command, Project, cutoff, main, now  # noqa: E402
-from depslib import uvpip  # noqa: E402
+from depslib import uvpip, uvproject  # noqa: E402
 
 
 class TestCore(unittest.TestCase):
@@ -50,6 +50,30 @@ class TestUvpip(unittest.TestCase):
 	def test_name_re(self):
 		self.assertEqual(uvpip.NAME_RE.match("urllib3==2.6.3").group(0), "urllib3")
 		self.assertIsNone(uvpip.NAME_RE.match("!!!"))
+
+
+class TestUvproject(unittest.TestCase):
+	PYPROJECT = '[project]\nname = "x"\n\n[tool.uv]\nexclude-newer = "2026-08-11T00:00:00Z"\n'
+
+	def test_current_and_set(self):
+		with tempfile.TemporaryDirectory() as d:
+			f = Path(d) / "pyproject.toml"
+			f.write_text(self.PYPROJECT)
+			self.assertEqual(uvproject.current_exclude_newer(f), "2026-08-11T00:00:00Z")
+			with redirect_stdout(io.StringIO()) as out:
+				uvproject.set_exclude_newer(f, "2026-11-12T00:00:00Z", dry_run=True)
+			self.assertEqual(out.getvalue(), "exclude-newer: 2026-08-11T00:00:00Z -> 2026-11-12T00:00:00Z\n")
+			self.assertEqual(f.read_text(), self.PYPROJECT)  # dry run: unchanged
+			with redirect_stdout(io.StringIO()):
+				uvproject.set_exclude_newer(f, "2026-11-12T00:00:00Z", dry_run=False)
+			self.assertEqual(f.read_text(), self.PYPROJECT.replace("2026-08-11", "2026-11-12"))
+
+	def test_missing_line_exits(self):
+		with tempfile.TemporaryDirectory() as d:
+			f = Path(d) / "pyproject.toml"
+			f.write_text('[project]\nname = "x"\n')
+			with self.assertRaises(SystemExit):
+				uvproject.set_exclude_newer(f, "2026-11-12T00:00:00Z", dry_run=True)
 
 
 if __name__ == "__main__":
