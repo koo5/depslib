@@ -88,6 +88,26 @@ class TestAggregation(unittest.TestCase):
 			self.assertEqual(seen, {"root": Path(d).resolve(), "script": "scripts/deps.py"})
 
 
+class TestUsage(unittest.TestCase):
+	def test_usage_lines_and_generic_refresh_examples(self):
+		from depslib import Cooloff
+		from depslib.core import usage
+		from depslib.uvproject import UvProject
+		p = Project(".")
+		text = usage(p, [Cooloff(), UvProject("backend")])
+		lines = text.splitlines()
+		self.assertEqual(lines[0], "Usage:")
+		self.assertEqual(lines[1], f"{'    scripts/deps.py cooloff':50} # show the window vs. today")
+		self.assertIn(f"{'    scripts/deps.py backend --all':50} # advance exclude-newer, uv lock --upgrade", lines)
+		self.assertEqual(lines[-2:], [f"{'    scripts/deps.py --days 30 backend --all':50} # wider window for this run",
+		                              f"{'    scripts/deps.py -n backend --all':50} # print the commands, run nothing"])
+
+	def test_long_example_keeps_one_space_before_comment(self):
+		from depslib.core import example_lines
+		[line] = example_lines(Project("."), "x", [("a" * 60, "c")])
+		self.assertTrue(line.endswith("a # c"))
+
+
 class TestUvpip(unittest.TestCase):
 	def test_normalize(self):
 		self.assertEqual(uvpip.normalize("Typing_Extensions"), "typing-extensions")

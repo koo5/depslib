@@ -67,10 +67,17 @@ class Command:
 	"""A subcommand: `name`, `help`, `add_arguments(parser)`, and `__call__(project, args)`.
 
 	For a project's own one-off commands, `Command(name, help, fn, arguments=None)` wraps a
-	function `fn(project, args)` (and an optional `arguments(parser)`)."""
+	function `fn(project, args)` (and an optional `arguments(parser)`).
 
-	def __init__(self, name, help, fn=None, arguments=None):
+	`examples`: [(args, comment)], shown in --help as `scripts/deps.py NAME ARGS  # comment`.
+	Each driver has defaults; passing `examples` replaces them. `refresh_all`: the command
+	takes --all, so --help's generic --days / -n examples use it."""
+
+	refresh_all = False
+
+	def __init__(self, name, help, fn=None, arguments=None, examples=None):
 		self.name, self.help, self._fn, self._arguments = name, help, fn, arguments
+		self.examples = list(examples) if examples is not None else []
 
 	def add_arguments(self, p):
 		if self._arguments:
@@ -91,9 +98,11 @@ class Command:
 class Cooloff(Command):
 	"""The window, then each other command's cooloff_status(), then `notes` (label, text)."""
 
-	def __init__(self, notes=(), name="cooloff", help="show the cooloff window vs. today"):
-		super().__init__(name, help)
+	def __init__(self, notes=(), name="cooloff", help="show the cooloff window vs. today", examples=None):
+		super().__init__(name, help, examples=examples)
 		self.notes = list(notes)
+		if examples is None:
+			self.examples = [("", "show the window vs. today")]
 
 	def __call__(self, project, args):
 		rows = [("window", f"{project.days} days -> cutoff {cutoff(project.days)}")]
@@ -104,15 +113,39 @@ class Cooloff(Command):
 			print(f"{label + ':':{width}}{text}")
 
 
+USAGE_COLUMN = 51  # where the `# comment` of an example line starts
+
+
+def example_lines(project, name, examples):
+	out = []
+	for args, comment in examples:
+		cmd = f"    {project.script} {name}" + (f" {args}" if args else "")
+		out.append(f"{cmd:{USAGE_COLUMN - 1}} # {comment}" if comment else cmd)
+	return out
+
+
+def usage(project, commands):
+	"""The usage block: every command's examples, then --days and -n on the first command that
+	takes --all."""
+	lines = [l for c in commands for l in example_lines(project, c.name, c.examples)]
+	refresh = next((c for c in commands if c.refresh_all), None)
+	if refresh:
+		lines += example_lines(project, f"--days 30 {refresh.name}", [("--all", "wider window for this run")])
+		lines += example_lines(project, f"-n {refresh.name}", [("--all", "print the commands, run nothing")])
+	return "Usage:\n" + "\n".join(lines)
+
+
 def main(project, description, commands, argv=None):
-	ap = argparse.ArgumentParser(description=description)
+	ap = argparse.ArgumentParser(description=description, epilog=usage(project, commands),
+	                             formatter_class=argparse.RawDescriptionHelpFormatter)
 	ap.add_argument("--days", type=int, default=project.cooloff_days,
 	                help=f"cooloff window (default {project.cooloff_days})")
 	ap.add_argument("-n", "--dry-run", action="store_true", help="print commands, change nothing")
 	sub = ap.add_subparsers(dest="cmd", required=True)
 	project.commands = list(commands)
 	for c in commands:
-		p = sub.add_parser(c.name, help=c.help)
+		p = sub.add_parser(c.name, help=c.help, formatter_class=argparse.RawDescriptionHelpFormatter,
+		                   epilog=("Examples:\n" + "\n".join(example_lines(project, c.name, c.examples))) if c.examples else None)
 		c.add_arguments(p)
 		p.set_defaults(fn=c)
 	args = ap.parse_args(argv)

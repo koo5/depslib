@@ -15,9 +15,13 @@ from .core import Command
 class BunUpdate(Command):
 	"""`package_dir` (relative to the root) holds package.json and bun.lock."""
 
-	def __init__(self, package_dir, name="frontend", help="bun update within ranges; declared ranges restored afterwards"):
-		super().__init__(name, help)
+	def __init__(self, package_dir, name="frontend", help="bun update within ranges; declared ranges restored afterwards",
+	             example_dep=None, examples=None):
+		super().__init__(name, help, examples=examples)
 		self.package_dir = package_dir
+		if examples is None:
+			self.examples = [("", f"bun update in {package_dir} (all, within ranges); ranges restored after")] + (
+				[(example_dep, "same, one direct dep (non-direct names are refused)")] if example_dep else [])
 
 	def lockfiles(self, project):
 		return [f"{self.package_dir}/bun.lock"]

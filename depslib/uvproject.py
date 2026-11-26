@@ -33,10 +33,19 @@ def set_exclude_newer(pyproject, value, dry_run):
 class UvProject(Command):
 	"""`project_dir` (relative to the root) holds pyproject.toml and uv.lock."""
 
+	refresh_all = True
+
 	def __init__(self, project_dir, name="backend", help="advance exclude-newer, then uv lock --upgrade[-package]",
-	             example="pillow==12.3.0 h2"):
-		super().__init__(name, help)
+	             example="pillow==12.3.0 h2", examples=None):
+		super().__init__(name, help, examples=examples)
 		self.project_dir, self.example = project_dir, example
+		if examples is None:
+			pkg = example.split()[0].split("==")[0]
+			self.examples = [
+				(example, "advance exclude-newer, uv lock --upgrade-package each"),
+				("--all", "advance exclude-newer, uv lock --upgrade"),
+				(f"{pkg} --young {pkg}", "exempt a package whose fix is younger than the window"),
+			]
 
 	def lockfiles(self, project):
 		return [f"{self.project_dir}/uv.lock"]

@@ -43,11 +43,22 @@ class RequirementsLocks(Command):
 	The generated header names this command and its cutoff, so the file says how to
 	reproduce it."""
 
+	refresh_all = True
+
 	def __init__(self, locks, name="python",
 	             help="uv pip compile the requirements.txt locks, aged, moving only what's asked",
-	             example="urllib3==2.6.3 h2"):
-		super().__init__(name, help)
+	             example="urllib3==2.6.3 h2", examples=None):
+		super().__init__(name, help, examples=examples)
 		self.locks, self.example = dict(locks), example
+		if examples is None:
+			spec = example.split()[0]
+			pkg = NAME_RE.match(spec).group(0)
+			self.examples = [
+				(spec, f"every lock that pins {pkg}: move it, nothing else"),
+				(f"{pkg} --lock {next(iter(self.locks))}", "only that lock"),
+				("--all", "every package in every lock, still aged"),
+				(f"{pkg} --young {pkg}", "exempt a package whose fix is younger than the window"),
+			]
 
 	def lockfiles(self, project):
 		return [f"{d}/requirements.txt" for d in self.locks]

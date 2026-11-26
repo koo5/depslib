@@ -25,9 +25,13 @@ class Audit(Command):
 	with an ignoreUntil date so they resurface by themselves. It's passed when it exists;
 	--all-vulns leaves it out and shows them too."""
 
-	def __init__(self, extra=(), name="audit", help="osv-scanner over every lockfile present", config=None):
-		super().__init__(name, help)
+	def __init__(self, extra=(), name="audit", help="osv-scanner over every lockfile present", config=None,
+	             examples=None):
+		super().__init__(name, help, examples=examples)
 		self.extra, self.config = list(extra), config
+		if examples is None:
+			self.examples = [("", "osv-scanner over every lockfile present")] + (
+				[("--all-vulns", f"... ignoring {config} (the dated accept-list)")] if config else [])
 
 	def all_lockfiles(self, project):
 		seen = []
@@ -83,10 +87,18 @@ class Images(Command):
 	             help="osv-scanner over docker images (default: every image running on this host)",
 	             images_help="image refs or ids; empty = the exact images of all running containers",
 	             none_running="images: no running containers; name the images explicitly",
-	             output_dir_alias=False):
-		super().__init__(name, help)
+	             output_dir_alias=False, running="every image running on this host",
+	             example_image="caddy:2-alpine", examples=None):
+		super().__init__(name, help, examples=examples)
 		self.label, self.images_help, self.none_running = label, images_help, none_running
 		self.output_dir_alias = output_dir_alias  # also accept --output-dir (hillview upstream's name)
+		if examples is None:
+			self.examples = [
+				("", f"osv-scanner over {running}"),
+				(example_image, "... or the given images (OS packages + bundled deps)"),
+				("--output-dir DIR", "... one osv-scanner JSON report per image into DIR (alias --json-dir)")
+				if output_dir_alias else ("--json-dir DIR", "... one osv-scanner JSON report per image into DIR"),
+			]
 
 	def add_arguments(self, p):
 		p.add_argument("images", nargs="*", help=self.images_help)

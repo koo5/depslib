@@ -28,9 +28,12 @@ class CargoPrecise(Command):
 	"""`crate_dir` (relative to the root) holds Cargo.toml and Cargo.lock. crates.io asks API
 	clients for a User-Agent naming them: `user_agent`."""
 
-	def __init__(self, crate_dir, user_agent, name="cargo", help="cargo update -p X --precise Y, one crate per call"):
-		super().__init__(name, help)
+	def __init__(self, crate_dir, user_agent, name="cargo", help="cargo update -p X --precise Y, one crate per call",
+	             examples=None):
+		super().__init__(name, help, examples=examples)
 		self.crate_dir, self.user_agent = crate_dir, user_agent
+		if examples is None:
+			self.examples = [("tauri==2.11.1 rand@0.8.5==0.8.6", "one cargo update --precise per crate, crates.io date printed")]
 
 	def lockfiles(self, project):
 		return [f"{self.crate_dir}/Cargo.lock"]
