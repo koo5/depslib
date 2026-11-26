@@ -18,18 +18,27 @@ from .core import Command, need
 
 
 class Audit(Command):
-	"""osv-scanner over every lockfile in `lockfiles` (paths relative to the root) that exists."""
+	"""osv-scanner over every lockfile in `lockfiles` (paths relative to the root) that exists.
 
-	def __init__(self, lockfiles, name="audit", help="osv-scanner over every lockfile present"):
+	`config`: an osv-scanner.toml (relative to the root) of accepted/deferred findings, each
+	with an ignoreUntil date so they resurface by themselves. It's passed when it exists;
+	--all-vulns leaves it out and shows them too."""
+
+	def __init__(self, lockfiles, name="audit", help="osv-scanner over every lockfile present", config=None):
 		super().__init__(name, help)
-		self.lockfiles = list(lockfiles)
+		self.lockfiles, self.config = list(lockfiles), config
 
 	def add_arguments(self, p):
 		p.add_argument("--json", action="store_true")
+		if self.config:
+			p.add_argument("--all-vulns", action="store_true",
+			               help=f"skip {self.config}, show the accepted/deferred findings too")
 
 	def __call__(self, project, args):
 		need("osv-scanner")
 		cmd = ["osv-scanner", "scan", "source"]
+		if self.config and (project.root / self.config).exists() and not args.all_vulns:
+			cmd += ["--config", self.config]
 		for path in self.lockfiles:
 			if (project.root / path).exists():
 				cmd += ["-L", path]
@@ -65,13 +74,16 @@ class Images(Command):
 	def __init__(self, label=None, name="images",
 	             help="osv-scanner over docker images (default: every image running on this host)",
 	             images_help="image refs or ids; empty = the exact images of all running containers",
-	             none_running="images: no running containers; name the images explicitly"):
+	             none_running="images: no running containers; name the images explicitly",
+	             output_dir_alias=False):
 		super().__init__(name, help)
 		self.label, self.images_help, self.none_running = label, images_help, none_running
+		self.output_dir_alias = output_dir_alias  # also accept --output-dir (hillview upstream's name)
 
 	def add_arguments(self, p):
 		p.add_argument("images", nargs="*", help=self.images_help)
-		p.add_argument("--json-dir", metavar="DIR", help="write one osv-scanner JSON report per image into DIR")
+		p.add_argument("--json-dir", *(["--output-dir"] if self.output_dir_alias else []), dest="json_dir",
+		               metavar="DIR", help="write one osv-scanner JSON report per image into DIR")
 
 	def __call__(self, project, args):
 		need("osv-scanner")
@@ -96,11 +108,11 @@ class Images(Command):
 					worst = max(worst, 2)
 					continue
 				cmd = ["osv-scanner", "scan", "image", "--archive", str(tar)]
-				if args.json_dir and not project.dry_run:
+				if args.json_dir:
 					# written by this process, not by osv-scanner's --output-file: the snap can't
 					# write outside $HOME either
-					with open(Path(args.json_dir) / (label + ".json"), "wb") as out:
-						rc = project.run(cmd + ["--format", "json"], check=False, stdout=out)
+					rc = project.run(cmd + ["--format", "json"], check=False,
+					                 stdout_to=Path(args.json_dir) / (label + ".json"))
 				else:
 					rc = project.run(cmd, check=False)
 				worst = max(worst, rc)

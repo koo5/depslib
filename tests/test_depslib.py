@@ -28,6 +28,20 @@ class TestCore(unittest.TestCase):
 			self.assertEqual(rc, 0)
 			self.assertEqual(err.getvalue(), "$ (cd . && false)\n")
 
+	def test_stdout_to_is_echoed_and_written(self):
+		with tempfile.TemporaryDirectory() as d:
+			p = Project(d)
+			target = Path(d) / "out.txt"
+			err = io.StringIO()
+			with redirect_stderr(err):
+				p.dry_run = True
+				p.run(["echo", "hi"], stdout_to=target)
+				self.assertFalse(target.exists())
+				p.dry_run = False
+				p.run(["echo", "hi"], stdout_to=target)
+			self.assertEqual(err.getvalue(), f"$ (cd . && echo hi) > {target}\n" * 2)
+			self.assertEqual(target.read_text(), "hi\n")
+
 	def test_main_sets_days_and_dry_run(self):
 		seen = {}
 		cmd = Command("x", "help", lambda project, args: seen.update(days=project.days, dry=project.dry_run))

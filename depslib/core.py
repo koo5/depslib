@@ -28,18 +28,22 @@ class Project:
 		self.dry_run = False  # set by main() from -n/--dry-run
 		self.days = cooloff_days  # set by main() from --days
 
-	def run(self, cmd, cwd=None, check=True, stdout=None):
+	def run(self, cmd, cwd=None, check=True, stdout_to=None):
 		"""Run cmd in cwd (default: root), echoing it to stderr; under --dry-run, only echo.
 
 		stderr, because stdout belongs to the command (e.g. `audit --json` is parsed by
 		callers). stdin is /dev/null: nothing here is interactive, and a command that reads
-		stdin would otherwise eat a caller's input."""
+		stdin would otherwise eat a caller's input. `stdout_to`: a file for the command's
+		stdout, shown in the echo as `> FILE`, so a dry run shows it too."""
 		cwd = Path(cwd) if cwd is not None else self.root
-		print(f"$ (cd {cwd.relative_to(self.root) if cwd != self.root else '.'} && {' '.join(cmd)})",
-		      file=sys.stderr, flush=True)
+		print(f"$ (cd {cwd.relative_to(self.root) if cwd != self.root else '.'} && {' '.join(cmd)})"
+		      + (f" > {stdout_to}" if stdout_to else ""), file=sys.stderr, flush=True)
 		if self.dry_run:
 			return 0
-		return subprocess.run(cmd, cwd=cwd, check=check, stdin=subprocess.DEVNULL, stdout=stdout).returncode
+		if stdout_to is None:
+			return subprocess.run(cmd, cwd=cwd, check=check, stdin=subprocess.DEVNULL).returncode
+		with open(stdout_to, "wb") as out:
+			return subprocess.run(cmd, cwd=cwd, check=check, stdin=subprocess.DEVNULL, stdout=out).returncode
 
 
 def need(tool):
