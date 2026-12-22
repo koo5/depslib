@@ -5,7 +5,8 @@ requirements.txt can't store the cooloff the way uv.lock stores exclude-newer, s
 `--exclude-newer <cutoff>` is passed explicitly on every run (it overrides any
 UV_EXCLUDE_NEWER in the environment, so the result doesn't depend on who runs it). The
 existing pins are the preferences: `X==1.2` moves X (and only what X's new version
-requires), and leaves the rest.
+requires), and leaves the rest. To add a package, list it in requirements.in and name it
+the same way: it and what it requires are added, and the rest is left.
 """
 
 import os
@@ -23,10 +24,11 @@ def normalize(name):
 	return re.sub(r"[-_.]+", "-", name).lower()
 
 
-def pinned_names(requirements_txt):
-	"""Normalized names of the packages pinned in a generated requirements.txt."""
+def pinned_names(requirements):
+	"""Normalized names of the packages a requirements file names: those a generated
+	requirements.txt pins, or those a requirements.in lists."""
 	names = set()
-	for line in requirements_txt.read_text().splitlines():
+	for line in requirements.read_text().splitlines():
 		if line[:1].isspace() or line.startswith(("#", "-")) or not line.strip():
 			continue  # continuation lines (--hash, # via), comments, options
 		m = NAME_RE.match(line)
@@ -39,7 +41,8 @@ class RequirementsLocks(Command):
 	"""`locks`: {dir relative to the root: (python version it's resolved for, packages to
 	leave out of the output)}.
 
-	Given package specs, it re-locks only the locks that pin one of them, moving only those.
+	Given package specs, it re-locks only the locks that pin one of them, or whose
+	requirements.in lists one (so that a package just listed there is added), moving only those.
 	The generated header names this command and its cutoff, so the file says how to
 	reproduce it."""
 
@@ -72,7 +75,8 @@ class RequirementsLocks(Command):
 		p.add_argument("packages", nargs="*", help=f"uv --upgrade-package specs, e.g. {self.example.split()[0]}")
 		p.add_argument("--all", action="store_true", help="upgrade everything (still aged)")
 		p.add_argument("--lock", action="append", default=[], metavar="DIR",
-		               help="only this lock dir (repeatable); default: every lock that pins the package")
+		               help="only this lock dir (repeatable); default: every lock that pins the package, "
+		                    "or whose requirements.in lists it")
 		p.add_argument("--young", action="append", default=[], metavar="PKG",
 		               help="exempt PKG from the cooloff (its CVE fix is younger than the window)")
 
@@ -99,9 +103,10 @@ class RequirementsLocks(Command):
 			if args.all:
 				upgrade = ["--upgrade"]
 			else:
-				have = pinned_names(lock)
-				# -P for a package the lock doesn't have would add nothing; skip the lock
-				# rather than re-resolving it for no reason.
+				# requirements.in too: a package listed there that the lock doesn't pin yet is added.
+				have = pinned_names(lock) | pinned_names(lock.with_name("requirements.in"))
+				# -P for a package in neither would add nothing; skip the lock rather than
+				# re-resolving it for no reason.
 				upgrade = [a for spec, name in specs.items() if name in have for a in ("--upgrade-package", spec)]
 				if not upgrade:
 					continue
@@ -119,5 +124,6 @@ class RequirementsLocks(Command):
 			project.run(cmd, cwd=project.root / d)
 			touched.append(f"{d}/requirements.txt")
 		if not touched:
-			sys.exit(f"{n}: none of the locks pins " + " ".join(sorted(set(specs.values()))))
+			sys.exit(f"{n}: none of the locks pins, and none of their requirements.in lists, "
+			         + " ".join(sorted(set(specs.values()))))
 		project.run(["git", "diff", "--stat", "--", *touched], check=False)

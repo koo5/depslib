@@ -143,6 +143,43 @@ class TestUvpip(unittest.TestCase):
 			             "    # via httpx\nTyping_Extensions==4.15.0 \\\n    --hash=sha256:11\n\n")
 			self.assertEqual(uvpip.pinned_names(f), {"anyio", "typing-extensions"})
 
+	def compile_commands(self, d, argv):
+		"""The `uv pip compile` commands a dry run of `python ARGV` echoes, for the locks a and b under d."""
+		err = io.StringIO()
+		with redirect_stderr(err):
+			main(Project(d), "d", [uvpip.RequirementsLocks({"a": ("3.12", []), "b": ("3.12", [])})],
+			     argv=["-n", "python", *argv])
+		return [l for l in err.getvalue().splitlines() if "uv pip compile" in l]
+
+	def locks(self, d):
+		"""Lock a lists fire but doesn't pin it yet; b doesn't have it. Both pin click."""
+		for name, listed in (("a", "click\nfire\n"), ("b", "click\n")):
+			(Path(d) / name).mkdir()
+			(Path(d) / name / "requirements.in").write_text(listed)
+			(Path(d) / name / "requirements.txt").write_text("click==8.4.0 \\\n    --hash=sha256:00\n")
+
+	def test_a_package_listed_but_not_pinned_yet_is_added_where_it_is_listed(self):
+		with tempfile.TemporaryDirectory() as d:
+			self.locks(d)
+			[cmd] = self.compile_commands(d, ["fire"])
+			self.assertTrue(cmd.startswith("$ (cd a && "), cmd)
+			self.assertIn(" --upgrade-package fire ", cmd)
+			self.assertIn("scripts/deps.py python --lock a fire  (exclude-newer ", cmd)
+			self.assertEqual(self.compile_commands(d, ["fire", "--lock", "a"]), [cmd])
+
+	def test_a_pinned_package_moves_in_every_lock_that_pins_it(self):
+		with tempfile.TemporaryDirectory() as d:
+			self.locks(d)
+			self.assertEqual(len(self.compile_commands(d, ["click==8.4.1"])), 2)
+
+	def test_a_package_neither_pinned_nor_listed_exits(self):
+		with tempfile.TemporaryDirectory() as d:
+			self.locks(d)
+			for argv in (["flask"], ["fire", "--lock", "b"]):
+				with self.assertRaises(SystemExit) as e:
+					self.compile_commands(d, argv)
+				self.assertIn("none of the locks pins", str(e.exception))
+
 	def test_name_re(self):
 		self.assertEqual(uvpip.NAME_RE.match("urllib3==2.6.3").group(0), "urllib3")
 		self.assertIsNone(uvpip.NAME_RE.match("!!!"))

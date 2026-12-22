@@ -69,7 +69,8 @@ window and every other command's status. `--help` lists every command with examp
 - **requirements.txt** (`uvpip`): a requirements.txt can't store the cooloff, so
   `--exclude-newer <cutoff>` is passed on every run. It overrides any `UV_EXCLUDE_NEWER`, so
   the result doesn't depend on who runs it. The existing pins are the preferences: `X==1.2`
-  moves X, and only what X's new version requires.
+  moves X, and only what X's new version requires. To add a package, list it in
+  `requirements.in`, then name it the same way.
 - **bun** (`bun`): `minimumReleaseAge` in `bunfig.toml` is relative, so there's nothing to
   advance. `bun update <name>` has two traps, which are guarded against: a name that is NOT a
   direct dependency gets ADDED to package.json, and a direct dependency's range gets
